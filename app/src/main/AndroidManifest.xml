@@ -9,9 +9,7 @@
 
     <application
         android:allowBackup="true"
-        android:banner="@drawable/banner"
         android:hardwareAccelerated="true"
-        android:icon="@mipmap/ic_launcher"
         android:label="Lumen TV"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
         android:usesCleartextTraffic="true">
