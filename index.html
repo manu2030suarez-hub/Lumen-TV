@@ -195,7 +195,19 @@ async function verificarActualizacion(){
       document.body.append(capa);
       return false;
     }
-  }catch(err){console.warn('No se pudo verificar la actualización:',err)}
+  }catch(err){
+    actualizacionBloqueada=true;
+    const capa=el('div',{id:'bloqueoActualizacion'});
+    capa.append(el('div',{className:'actualizaCaja'},
+      el('div',{className:'actualizaLogo',textContent:'LUMEN TV'}),
+      el('h1',{textContent:'No se pudo verificar la versión'}),
+      el('p',{textContent:'Necesitás conexión a Internet para comprobar si hay una actualización obligatoria. La app seguirá bloqueada hasta poder verificarlo.'}),
+      boton('REINTENTAR',()=>location.reload())
+    ));
+    document.body.append(capa);
+    console.warn('No se pudo verificar la actualización:',err);
+    return false;
+  }
   return true;
 }
 
