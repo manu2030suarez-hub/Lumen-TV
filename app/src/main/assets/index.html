@@ -437,7 +437,7 @@ async function llamadaAdminTV(datos){
 document.addEventListener('visibilitychange',async()=>{if(!document.hidden&&sesionTV){try{if(!await comprobarAccesoTV())bloquearSesionTV('Tu cuenta está vencida o fue suspendida.');else if(perfilTV)await validarHeartbeatDispositivoTV()}catch(e){bloquearSesionTV('No se pudo validar el acceso. Conectate e iniciá sesión nuevamente.')}}});
 
 
-const APP_VERSION_CODE=5;
+const APP_VERSION_CODE=6;
 const VERSION_URL='https://raw.githubusercontent.com/manu2030suarez-hub/Lumen-TV/main/version.json';
 let actualizacionBloqueada=false;
 async function verificarActualizacion(){
