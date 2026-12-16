@@ -507,9 +507,12 @@ async function administrarCuentas(){
         const dt=new Date(a.expires_at);fecha.value=new Date(dt.getTime()-dt.getTimezoneOffset()*60000).toISOString().slice(0,16);
         fila.append(el('strong',{textContent:a.username}),el('span',{textContent:a.role==='admin'?'Administrador':(a.status==='active'?'Activa':'Suspendida')}),fecha);
         if(a.role==='user'){
+          const nuevaClave=el('input',{type:'password',placeholder:'Nueva contraseña',autocomplete:'new-password'});
           fila.append(
             boton('Guardar vencimiento',async()=>{try{await llamadaAdminTV({action:'update',user_id:a.user_id,expires_at:new Date(fecha.value).toISOString()});estado.textContent='Vencimiento actualizado.';await cargarCuentas()}catch(e){estado.textContent=e.message}}),
-            boton(a.status==='active'?'Suspender':'Reactivar',async()=>{try{await llamadaAdminTV({action:'update',user_id:a.user_id,status:a.status==='active'?'suspended':'active'});estado.textContent='Estado actualizado.';await cargarCuentas()}catch(e){estado.textContent=e.message}})
+            boton(a.status==='active'?'Suspender':'Reactivar',async()=>{try{await llamadaAdminTV({action:'update',user_id:a.user_id,status:a.status==='active'?'suspended':'active'});estado.textContent='Estado actualizado.';await cargarCuentas()}catch(e){estado.textContent=e.message}}),
+            nuevaClave,
+            boton('Cambiar contraseña',async()=>{try{await llamadaAdminTV({action:'update',user_id:a.user_id,password:nuevaClave.value});nuevaClave.value='';estado.textContent='Contraseña actualizada.'}catch(e){estado.textContent=e.message}})
           );
         }
         lista.append(fila);
