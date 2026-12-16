@@ -247,7 +247,7 @@ function mostrarPuertaTV(mensaje){
   setTimeout(()=>$('authUser').focus(),50);
 }
 function bloquearSesionTV(mensaje){
-  clearInterval(relojDispositivoTV);relojDispositivoTV=null;perfilTV=null;
+  clearInterval(relojDispositivoTV);relojDispositivoTV=null;perfilTV=null;idSesionDispositivoTV=null;
   clearInterval(relojValidacionTV);relojValidacionTV=null;
   if($('player').style.display==='flex')cerrar();
   sesionTV=null;cuentaTV=null;guardarSesionTV();
@@ -258,14 +258,15 @@ const LUMENTV_DEVICE_STORE='lumentv_device_id';
 let perfilTV=null, idSesionDispositivoTV=null, relojDispositivoTV=null;
 function obtenerIdDispositivoTV(){
   if(idSesionDispositivoTV)return idSesionDispositivoTV;
-  try{idSesionDispositivoTV=localStorage.getItem(LUMENTV_DEVICE_STORE)}catch{}
+  const clave=LUMENTV_DEVICE_STORE+'_'+(cuentaTV?.username||'cuenta');
+  try{idSesionDispositivoTV=localStorage.getItem(clave)}catch{}
   if(!idSesionDispositivoTV){
     let b=new Uint8Array(16);
     try{crypto.getRandomValues(b)}catch{for(let i=0;i<16;i++)b[i]=Math.floor(Math.random()*256)}
     b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;
     const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');
     idSesionDispositivoTV=h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);
-    try{localStorage.setItem(LUMENTV_DEVICE_STORE,idSesionDispositivoTV)}catch{}
+    try{localStorage.setItem(LUMENTV_DEVICE_STORE+'_'+(cuentaTV?.username||'cuenta'),idSesionDispositivoTV)}catch{}
   }
   return idSesionDispositivoTV;
 }
@@ -385,7 +386,7 @@ async function cerrarSesionLumenTV(){
   const token=sesionTV?.access_token;
   clearInterval(relojDispositivoTV);relojDispositivoTV=null;
   if(token&&perfilTV){try{await fetch(LUMENTV_SUPABASE_URL+'/rest/v1/rpc/lumentv_release_device',{method:'POST',headers:cabecerasTV(token),body:JSON.stringify({p_session_id:obtenerIdDispositivoTV()})})}catch{}}
-  perfilTV=null;
+  perfilTV=null;idSesionDispositivoTV=null;
   clearInterval(relojValidacionTV);relojValidacionTV=null;
   sesionTV=null;cuentaTV=null;guardarSesionTV();
   if(token)fetch(LUMENTV_SUPABASE_URL+'/auth/v1/logout',{method:'POST',headers:cabecerasTV(token)}).catch(()=>{});
