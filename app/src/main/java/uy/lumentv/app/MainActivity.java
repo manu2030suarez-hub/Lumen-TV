@@ -14,12 +14,15 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.ValueCallback;
 import android.widget.Toast;
 
 public class MainActivity extends Activity {
 
     private WebView web;
     private long ultimoAtras = 0;
+    private ValueCallback<Uri[]> cargaArchivoCallback;
+    private static final int FILE_CHOOSER_REQUEST = 7412;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -58,12 +61,51 @@ public class MainActivity extends Activity {
             public boolean onConsoleMessage(ConsoleMessage m) {
                 return true;
             }
+
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> filePathCallback,
+                                              FileChooserParams fileChooserParams) {
+                if (cargaArchivoCallback != null) {
+                    cargaArchivoCallback.onReceiveValue(null);
+                }
+                cargaArchivoCallback = filePathCallback;
+                Intent intent;
+                try {
+                    intent = fileChooserParams.createIntent();
+                } catch (Exception e) {
+                    intent = new Intent(Intent.ACTION_GET_CONTENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("image/*");
+                }
+                try {
+                    startActivityForResult(intent, FILE_CHOOSER_REQUEST);
+                    return true;
+                } catch (Exception e) {
+                    cargaArchivoCallback.onReceiveValue(null);
+                    cargaArchivoCallback = null;
+                    Toast.makeText(MainActivity.this, "No se pudo abrir la galería", Toast.LENGTH_LONG).show();
+                    return false;
+                }
+            }
         });
 
         web.setFocusable(true);
         web.setFocusableInTouchMode(true);
         web.requestFocus();
         web.loadUrl("file:///android_asset/index.html");
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == FILE_CHOOSER_REQUEST) {
+            if (cargaArchivoCallback != null) {
+                Uri[] results = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+                cargaArchivoCallback.onReceiveValue(results);
+                cargaArchivoCallback = null;
+            }
+            return;
+        }
+        super.onActivityResult(requestCode, resultCode, data);
     }
 
     private boolean abrirEnlaceExterno(String url) {
@@ -136,6 +178,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (cargaArchivoCallback != null) { cargaArchivoCallback.onReceiveValue(null); cargaArchivoCallback = null; }
         if (web != null) {
             web.destroy();
         }
