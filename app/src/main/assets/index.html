@@ -254,6 +254,7 @@ function bloquearSesionTV(mensaje){
   mostrarPuertaTV(mensaje||'Tu cuenta no está activa o su período de acceso terminó.');
 }
 
+// El identificador del dispositivo queda separado por cuenta de Lumen TV.
 const LUMENTV_DEVICE_STORE='lumentv_device_id';
 let perfilTV=null, idSesionDispositivoTV=null, relojDispositivoTV=null;
 function obtenerIdDispositivoTV(){
