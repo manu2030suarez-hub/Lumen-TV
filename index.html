@@ -183,6 +183,11 @@ button:disabled{opacity:.45;cursor:default}
 .profileMessage{min-height:24px;margin-top:12px;color:#ffcf85;text-align:center}
 @media(max-width:480px){.profilePanel{padding:20px}.profileAdd{flex-direction:column}.profileAdd button{min-height:48px}}
 /* Formularios adaptados a teclados en pantalla de Smart TV */
+:root{--tv-visible-height:100dvh;--tv-visible-top:0px}
+#authGate,#profileGate{top:var(--tv-visible-top);height:var(--tv-visible-height);max-height:var(--tv-visible-height);min-height:0;align-items:flex-start;justify-content:flex-start}
+#authGate .authCard,#profileGate .profilePanel{flex-shrink:0;margin:auto;scroll-margin:24px}
+#authGate input,#profileGate input{scroll-margin:24px 0}
+
 #authGate,#profileGate{overflow-y:auto;overflow-x:hidden;align-items:flex-start;padding-top:18px;padding-bottom:18px;overscroll-behavior:contain}
 .authCard,.profilePanel{margin:auto;max-height:calc(100dvh - 36px);overflow-y:auto;overscroll-behavior:contain}
 .authCard label{display:block;width:100%}
@@ -345,13 +350,27 @@ async function mostrarSelectorPerfilTV(mensaje=''){
   const estado=el('div',{className:'profileMessage',textContent:mensaje});
   panel.append(el('h1',{textContent:'¿Quién está viendo?' }),el('p',{textContent:'Elegí un perfil o creá uno nuevo.'}),lista);
   const entrada=el('input',{type:'text',placeholder:'Nombre del perfil',maxLength:24,autocomplete:'off'});
-  const crear=boton('CREAR PERFIL',async()=>{
+  const crear=boton('CREAR PERFIL',()=>{});
+  const ejecutarCreacionPerfilTV=async()=>{
     const nombre=entrada.value.trim();
     if(!nombre){estado.textContent='Escribí un nombre para el perfil.';entrada.focus();return}
-    crear.disabled=true;estado.textContent='Creando perfil…';
-    try{const nuevoId=await rpcLumenTV('lumentv_create_profile',{p_name:nombre});if(!nuevoId)throw new Error('El servidor no confirmó la creación. Intentá nuevamente.');await mostrarSelectorPerfilTV('Perfil creado correctamente. Seleccionalo para continuar.')}
-    catch(e){estado.textContent=e.message||'No se pudo crear el perfil.';crear.disabled=false;entrada.focus()}
-  });
+    crear.disabled=true;estado.textContent='Enviando solicitud para crear el perfil…';
+    try{
+      await rpcLumenTV('lumentv_create_profile',{p_name:nombre});
+      estado.textContent='Verificando el perfil creado…';
+      const listaActualizada=await rpcLumenTV('lumentv_list_profiles',{});
+      const existe=Array.isArray(listaActualizada)&&listaActualizada.some(p=>(p.name||'').trim().toLowerCase()===nombre.toLowerCase());
+      if(!existe)throw new Error('El servidor no confirmó el perfil. Revisá si ya tenés dos perfiles o si el nombre no está permitido.');
+      await mostrarSelectorPerfilTV('¡Perfil creado! Seleccionalo para continuar.');
+    }catch(e){
+      estado.textContent=e.message||'No se pudo crear el perfil. Intentá nuevamente.';
+      crear.disabled=false;
+      entrada.focus();
+    }
+  };
+  crear.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();ejecutarCreacionPerfilTV()});
+  entrada.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();ejecutarCreacionPerfilTV()}});
+
   const agregar=el('div',{className:'profileAdd'},entrada,crear);
   panel.append(agregar,estado,boton('CERRAR SESIÓN',cerrarSesionLumenTV,'secundario'));
   gate.append(panel);
@@ -419,11 +438,40 @@ function prepararCamposPasswordTV(root=document){
   });
 }
 let ultimoCampoTV=null;
+function actualizarViewportTecladoTV(){
+  const vv=window.visualViewport;
+  const alto=vv?vv.height:window.innerHeight;
+  const arriba=vv?vv.offsetTop:0;
+  document.documentElement.style.setProperty('--tv-visible-height',Math.max(240,alto)+'px');
+  document.documentElement.style.setProperty('--tv-visible-top',arriba+'px');
+}
 function mantenerCampoVisibleTV(input){
   if(!input||!input.matches?.('input,textarea'))return;
   ultimoCampoTV=input;
-  setTimeout(()=>{try{input.scrollIntoView({block:'center',inline:'nearest',behavior:'smooth'})}catch{}},180);
-  setTimeout(()=>{try{input.scrollIntoView({block:'center',inline:'nearest'})}catch{}},550);
+  const mover=()=>{
+    if(!input.isConnected)return;
+    actualizarViewportTecladoTV();
+    const panel=input.closest('.authCard,.profilePanel');
+    const gate=input.closest('#authGate,#profileGate');
+    const vv=window.visualViewport;
+    const altoVisible=vv?vv.height:window.innerHeight;
+    const rect=input.getBoundingClientRect();
+    const margen=Math.max(24,altoVisible*.18);
+    if(panel){
+      const pr=panel.getBoundingClientRect();
+      if(rect.bottom>altoVisible-margen)panel.scrollTop+=rect.bottom-(altoVisible-margen);
+      else if(rect.top<margen)panel.scrollTop-=margen-rect.top;
+    }
+    if(gate){
+      const gr=gate.getBoundingClientRect();
+      if(rect.bottom>altoVisible-margen)gate.scrollTop+=rect.bottom-(altoVisible-margen);
+      else if(rect.top<margen)gate.scrollTop-=margen-rect.top;
+    }
+    try{input.scrollIntoView({block:'nearest',inline:'nearest'})}catch{}
+  };
+  setTimeout(mover,120);
+  setTimeout(mover,350);
+  setTimeout(mover,700);
 }
 document.addEventListener('focusin',e=>{
   if(e.target?.matches?.('input,textarea')){
@@ -432,9 +480,12 @@ document.addEventListener('focusin',e=>{
   }
 },true);
 if(window.visualViewport)window.visualViewport.addEventListener('resize',()=>{
-  if(ultimoCampoTV?.isConnected)setTimeout(()=>mantenerCampoVisibleTV(ultimoCampoTV),100);
+  actualizarViewportTecladoTV();
+  if(ultimoCampoTV?.isConnected)setTimeout(()=>mantenerCampoVisibleTV(ultimoCampoTV),120);
 });
-window.addEventListener('resize',()=>{if(ultimoCampoTV?.isConnected)mantenerCampoVisibleTV(ultimoCampoTV)});
+window.addEventListener('resize',()=>{actualizarViewportTecladoTV();if(ultimoCampoTV?.isConnected)mantenerCampoVisibleTV(ultimoCampoTV)});
+window.addEventListener('orientationchange',actualizarViewportTecladoTV);
+actualizarViewportTecladoTV();
 prepararCamposPasswordTV();
 new MutationObserver(records=>records.forEach(record=>record.addedNodes.forEach(node=>{
   if(node.nodeType===1)prepararCamposPasswordTV(node);
@@ -487,7 +538,7 @@ async function llamadaAdminTV(datos){
 document.addEventListener('visibilitychange',async()=>{if(!document.hidden&&sesionTV){try{if(!await comprobarAccesoTV())bloquearSesionTV('Tu cuenta está vencida o fue suspendida.');else if(perfilTV)await validarHeartbeatDispositivoTV()}catch(e){bloquearSesionTV('No se pudo validar el acceso. Conectate e iniciá sesión nuevamente.')}}});
 
 
-const APP_VERSION_CODE=6;
+const APP_VERSION_CODE=8;
 const VERSION_URL='https://raw.githubusercontent.com/manu2030suarez-hub/Lumen-TV/main/version.json';
 let actualizacionBloqueada=false;
 async function verificarActualizacion(){
