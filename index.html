@@ -182,6 +182,21 @@ button:disabled{opacity:.45;cursor:default}
 .profileAdd button{background:var(--ac);color:#04121f;font-weight:800}
 .profileMessage{min-height:24px;margin-top:12px;color:#ffcf85;text-align:center}
 @media(max-width:480px){.profilePanel{padding:20px}.profileAdd{flex-direction:column}.profileAdd button{min-height:48px}}
+/* Formularios adaptados a teclados en pantalla de Smart TV */
+#authGate,#profileGate{overflow-y:auto;overflow-x:hidden;align-items:flex-start;padding-top:18px;padding-bottom:18px;overscroll-behavior:contain}
+.authCard,.profilePanel{margin:auto;max-height:calc(100dvh - 36px);overflow-y:auto;overscroll-behavior:contain}
+.authCard label{display:block;width:100%}
+.authCard label>.passwordWrap{margin-top:6px}
+.passwordWrap{position:relative;display:flex;align-items:center;width:100%;min-width:0}
+.passwordWrap input{width:100%;min-width:0;padding-right:58px!important;margin-top:0!important}
+.passwordEye{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:46px;height:42px;padding:6px;background:#20364a;color:#d8e8f5;border:1px solid #ffffff25;border-radius:8px;font-size:1.25rem;display:grid;place-items:center;z-index:2}
+.passwordEye:focus{outline:3px solid var(--ac);outline-offset:2px}
+#profileGate .profilePanel{width:min(560px,100%)}
+#profileGate .profileAdd input{min-height:52px;font-size:18px}
+#authGate .authCard input{min-height:52px;font-size:18px}
+@media(max-height:560px){.authCard,.profilePanel{max-height:calc(100dvh - 20px);padding:16px}#authGate,#profileGate{padding-top:10px;padding-bottom:10px}.authCard{gap:9px}.authCard img{width:85px;max-height:48px}}
+@media(max-width:480px){.profileAdd{gap:12px}.profileAdd input{min-height:52px;font-size:18px}}
+
 
 /* Cuenta y perfil al inicio de Ajustes */
 .accountHero{margin:22px 24px 28px;padding:22px;background:linear-gradient(125deg,#142c40,#101b29);border:1px solid #ffffff1c;border-radius:16px;display:flex;align-items:center;gap:20px;flex-wrap:wrap}
@@ -234,7 +249,7 @@ const D={tv:[],peli:[],serie:[]}, TODO={tv:[],peli:[],serie:[]}, porId=new Map()
 let aj=leer('ajustes',{auto:true,quieto:false,letra:1,ocultas:[],pin:''}), abierto=false, favs=[], vistos=[], seccion='inicio', actual, hls, ts, volverA;
 
 function el(tag,props={},...hijos){const e=Object.assign(document.createElement(tag),props);e.append(...hijos);return e}
-const boton=(texto,fn,clase='')=>el('button',{textContent:texto,onclick:fn,className:clase});
+const boton=(texto,fn,clase='')=>el('button',{type:'button',textContent:texto,onclick:fn,className:clase});
 
 const LUMENTV_SUPABASE_URL='https://eznnvoobgwwnwaiatcgm.supabase.co';
 const LUMENTV_SUPABASE_KEY='sb_publishable_kvfinI0HT0yu2pJ68e8Haw_Dw95YV6r';
@@ -334,8 +349,8 @@ async function mostrarSelectorPerfilTV(mensaje=''){
     const nombre=entrada.value.trim();
     if(!nombre){estado.textContent='Escribí un nombre para el perfil.';entrada.focus();return}
     crear.disabled=true;estado.textContent='Creando perfil…';
-    try{await rpcLumenTV('lumentv_create_profile',{p_name:nombre});await mostrarSelectorPerfilTV('Perfil creado. Ahora elegilo para continuar.')}
-    catch(e){estado.textContent=e.message;crear.disabled=false}
+    try{const nuevoId=await rpcLumenTV('lumentv_create_profile',{p_name:nombre});if(!nuevoId)throw new Error('El servidor no confirmó la creación. Intentá nuevamente.');await mostrarSelectorPerfilTV('Perfil creado correctamente. Seleccionalo para continuar.')}
+    catch(e){estado.textContent=e.message||'No se pudo crear el perfil.';crear.disabled=false;entrada.focus()}
   });
   const agregar=el('div',{className:'profileAdd'},entrada,crear);
   panel.append(agregar,estado,boton('CERRAR SESIÓN',cerrarSesionLumenTV,'secundario'));
@@ -388,6 +403,42 @@ function programarHeartbeatDispositivoTV(){
   clearInterval(relojDispositivoTV);
   relojDispositivoTV=setInterval(validarHeartbeatDispositivoTV,25000);
 }
+
+// Mejora de campos para mandos y teclados en pantalla de Smart TV.
+function prepararCamposPasswordTV(root=document){
+  root.querySelectorAll?.('input[type="password"]').forEach(input=>{
+    if(input.closest('.passwordWrap'))return;
+    const wrap=el('div',{className:'passwordWrap'});
+    input.parentNode.insertBefore(wrap,input);wrap.append(input);
+    const eye=el('button',{type:'button',className:'passwordEye',textContent:'◉',title:'Mostrar contraseña', 'aria-label':'Mostrar contraseña',onclick:()=>{
+      const mostrar=input.type==='password';input.type=mostrar?'text':'password';
+      eye.textContent=mostrar?'◎':'◉';eye.title=mostrar?'Ocultar contraseña':'Mostrar contraseña';
+      eye.setAttribute('aria-label',eye.title);input.focus();
+    }});
+    wrap.append(eye);
+  });
+}
+let ultimoCampoTV=null;
+function mantenerCampoVisibleTV(input){
+  if(!input||!input.matches?.('input,textarea'))return;
+  ultimoCampoTV=input;
+  setTimeout(()=>{try{input.scrollIntoView({block:'center',inline:'nearest',behavior:'smooth'})}catch{}},180);
+  setTimeout(()=>{try{input.scrollIntoView({block:'center',inline:'nearest'})}catch{}},550);
+}
+document.addEventListener('focusin',e=>{
+  if(e.target?.matches?.('input,textarea')){
+    prepararCamposPasswordTV(e.target.parentNode||document);
+    mantenerCampoVisibleTV(e.target);
+  }
+},true);
+if(window.visualViewport)window.visualViewport.addEventListener('resize',()=>{
+  if(ultimoCampoTV?.isConnected)setTimeout(()=>mantenerCampoVisibleTV(ultimoCampoTV),100);
+});
+window.addEventListener('resize',()=>{if(ultimoCampoTV?.isConnected)mantenerCampoVisibleTV(ultimoCampoTV)});
+prepararCamposPasswordTV();
+new MutationObserver(records=>records.forEach(record=>record.addedNodes.forEach(node=>{
+  if(node.nodeType===1)prepararCamposPasswordTV(node);
+}))).observe(document.body,{childList:true,subtree:true});
 
 async function iniciarAutenticacion(){
   const guardada=leer(LUMENTV_AUTH_STORE,null);
