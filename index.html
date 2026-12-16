@@ -568,7 +568,7 @@ function ajustes(){
     borrar('Vaciar Mi lista',()=>{favs=[];guardar('favs',favs)}));
   if(cuentaTV?.role==='admin')caja('Administración',boton('Gestionar cuentas',administrarCuentas));
   caja('Cuenta',cuentaTV?.username||'',boton('Cerrar sesión',cerrarSesionLumenTV));
-  caja('Acerca de','Lumen TV v1.0');
+  caja('Acerca de','Lumen TV v1.2');
 }
 
 let espera;
