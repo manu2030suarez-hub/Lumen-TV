@@ -7,6 +7,7 @@ on:
     paths:
       - 'app/**'
       - '*.gradle'
+      - 'settings.gradle'
       - 'gradle.properties'
       - '.github/workflows/android-apk.yml'
 
