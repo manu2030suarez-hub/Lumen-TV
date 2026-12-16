@@ -11,6 +11,8 @@
         android:allowBackup="true"
         android:hardwareAccelerated="true"
         android:label="Lumen TV"
+        android:icon="@drawable/lumen_icon"
+        android:banner="@drawable/lumen_banner"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
         android:usesCleartextTraffic="true">
 
