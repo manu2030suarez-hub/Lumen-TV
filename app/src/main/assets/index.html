@@ -182,6 +182,28 @@ button:disabled{opacity:.45;cursor:default}
 .profileAdd button{background:var(--ac);color:#04121f;font-weight:800}
 .profileMessage{min-height:24px;margin-top:12px;color:#ffcf85;text-align:center}
 @media(max-width:480px){.profilePanel{padding:20px}.profileAdd{flex-direction:column}.profileAdd button{min-height:48px}}
+
+/* Cuenta y perfil al inicio de Ajustes */
+.accountHero{margin:22px 24px 28px;padding:22px;background:linear-gradient(125deg,#142c40,#101b29);border:1px solid #ffffff1c;border-radius:16px;display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+.accountHero .accountPhoto{width:88px;height:88px;flex:0 0 88px;border-radius:50%;overflow:hidden;background:#22b8f0;color:#061522;display:grid;place-items:center;font-size:2rem;font-weight:900;border:2px solid #ffffff33}
+.accountHero .accountPhoto img,.profileAvatar img{width:100%;height:100%;object-fit:cover}
+.accountHero .accountDetails{flex:1;min-width:220px}
+.accountHero .accountDetails h1{font-size:1.35rem;margin:0 0 5px;text-transform:none}
+.accountHero .accountDetails p{margin:4px 0;color:#c0cedb}
+.accountHero .accountMeta{display:flex;flex-wrap:wrap;gap:9px 18px;margin-top:12px;color:#d3deea;font-size:.92rem}
+.accountHero .accountActions{display:flex;gap:9px;flex-wrap:wrap;width:100%}
+.accountState{display:inline-flex;align-items:center;border-radius:20px;padding:5px 11px;background:#26384a;font-size:.85rem;font-weight:800}
+.accountState.active{background:#164b37;color:#9af0c2}
+.accountState.suspended,.accountState.expired{background:#542d32;color:#ffc0c0}
+#nav button.adminNav{border-top:1px solid #ffffff18;margin-top:5px;padding-top:16px;color:#8edcff}
+.profileAvatar{overflow:hidden}
+.profileAvatar img{display:block}
+@media(max-width:700px){
+ .accountHero{margin:14px 12px 22px;padding:16px;gap:13px}
+ .accountHero .accountPhoto{width:70px;height:70px;flex-basis:70px}
+ .accountHero .accountDetails{min-width:150px}
+ .accountHero .accountActions button{flex:1}
+}
 </style></head><body>
 <div id="authGate" role="dialog" aria-modal="true" aria-label="Inicio de sesión">
   <form class="authCard" id="authForm">
@@ -239,7 +261,7 @@ async function comprobarAccesoTV(){
   if(!r.ok)throw new Error('No se pudo verificar tu cuenta.');
   const rows=await r.json(), a=Array.isArray(rows)?rows[0]:null;
   if(!a||!a.access_allowed){cuentaTV=null;return false}
-  cuentaTV=a;return true;
+  cuentaTV=a;actualizarMenuAdminTV();return true;
 }
 function mostrarPuertaTV(mensaje){
   $('authGate').style.display='flex';$('authError').textContent=mensaje||'';
@@ -250,7 +272,7 @@ function bloquearSesionTV(mensaje){
   clearInterval(relojDispositivoTV);relojDispositivoTV=null;perfilTV=null;idSesionDispositivoTV=null;
   clearInterval(relojValidacionTV);relojValidacionTV=null;
   if($('player').style.display==='flex')cerrar();
-  sesionTV=null;cuentaTV=null;guardarSesionTV();
+  sesionTV=null;cuentaTV=null;actualizarMenuAdminTV();guardarSesionTV();
   mostrarPuertaTV(mensaje||'Tu cuenta no está activa o su período de acceso terminó.');
 }
 
@@ -310,9 +332,8 @@ async function mostrarSelectorPerfilTV(mensaje=''){
     const perfiles=await rpcLumenTV('lumentv_list_profiles',{});
     lista.replaceChildren();
     for(const p of perfiles){
-      const inicial=(p.name||'?').trim().charAt(0).toUpperCase();
       const b=boton('',()=>activarPerfilTV(p),'profileChoice');
-      b.append(el('span',{className:'profileAvatar',textContent:inicial}),el('span',{textContent:p.name}));
+      b.append(avatarPerfilTV(p,'profileAvatar'),el('span',{textContent:p.name}));
       lista.append(b);
     }
     if(perfiles.length>=2){agregar.hidden=true;estado.textContent=mensaje||'Ya tenés los 2 perfiles permitidos en esta cuenta.'}
@@ -612,6 +633,7 @@ function abrir(x){
 async function administrarCuentas(){
   seccion='admin';main.replaceChildren();
   const zona=el('section',{id:'adminAccounts'});
+  for(const b of $('nav').children)b.classList.toggle('on',b.dataset?.s==='admin');
   const encabezado=el('div',{className:'barra'},boton('← Ajustes',ajustes),el('h1',{textContent:'Administrar cuentas'}));
   const user=el('input',{placeholder:'Nombre de usuario',maxLength:32,autocomplete:'off'});
   const pass=el('input',{placeholder:'Contraseña (mínimo 8 caracteres)',type:'password',autocomplete:'new-password'});
@@ -656,10 +678,67 @@ async function administrarCuentas(){
   main.append(encabezado,zona);await cargarCuentas();crear.focus();
 }
 
+
+function actualizarMenuAdminTV(){
+  if(!botonAdminMenuTV)return;
+  botonAdminMenuTV.hidden=cuentaTV?.role!=='admin';
+  if(cuentaTV?.role!=='admin'&&seccion==='admin')ajustes();
+}
+function fechaCuentaTV(valor){
+  if(!valor)return 'Sin fecha';
+  const d=new Date(valor);return Number.isNaN(d.getTime())?'Sin fecha':d.toLocaleString('es-UY',{dateStyle:'medium',timeStyle:'short'});
+}
+function avatarPerfilTV(perfil,clase='accountPhoto'){
+  const avatar=el('div',{className:clase});
+  if(perfil?.avatar_url)avatar.append(el('img',{src:perfil.avatar_url,alt:'Foto de '+(perfil.name||'perfil')})); 
+  else avatar.textContent=(perfil?.name||cuentaTV?.username||'?').trim().charAt(0).toUpperCase();
+  return avatar;
+}
+async function subirFotoPerfilTV(file){
+  if(!perfilTV||!file)return;
+  if(!/^image\/(jpeg|png|webp)$/.test(file.type)){alert('Elegí una imagen JPG, PNG o WebP.');return}
+  if(file.size>5*1024*1024){alert('La foto no puede superar los 5 MB.');return}
+  const ext=file.type==='image/png'?'png':file.type==='image/webp'?'webp':'jpg';
+  const path=sesionTV.user.id+'/'+perfilTV.id+'.'+ext;
+  const url=LUMENTV_SUPABASE_URL+'/storage/v1/object/lumentv-profile-photos/'+path;
+  const response=await fetch(url,{method:'POST',headers:{...cabecerasTV(sesionTV.access_token),'x-upsert':'true'},body:file});
+  if(!response.ok){const d=await response.json().catch(()=>({}));throw new Error(d.message||'No se pudo subir la foto.')}
+  const publicUrl=LUMENTV_SUPABASE_URL+'/storage/v1/object/public/lumentv-profile-photos/'+path+'?v='+Date.now();
+  await rpcLumenTV('lumentv_set_profile_avatar',{p_profile_id:perfilTV.id,p_avatar_url:publicUrl});
+  perfilTV={...perfilTV,avatar_url:publicUrl};
+  ajustes();
+}
+function fichaCuentaTV(){
+  const status=cuentaTV?.status==='suspended'?'suspended':(cuentaTV?.expires_at&&new Date(cuentaTV.expires_at)<=new Date()?'expired':'active');
+  const statusText=status==='suspended'?'Suspendida':status==='expired'?'Vencida':'Activa';
+  const card=el('section',{className:'accountHero'});
+  card.append(avatarPerfilTV(perfilTV));
+  const details=el('div',{className:'accountDetails'});
+  details.append(el('h1',{textContent:cuentaTV?.username||'Mi cuenta'}));
+  details.append(el('span',{className:'accountState '+status,textContent:statusText}));
+  details.append(el('div',{className:'accountMeta'},
+    el('span',{textContent:'Creada: '+fechaCuentaTV(cuentaTV?.created_at)}),
+    el('span',{textContent:'Expira: '+fechaCuentaTV(cuentaTV?.expires_at)}),
+    el('span',{textContent:'Perfil: '+(perfilTV?.name||'Sin seleccionar')})
+  ));
+  card.append(details);
+  const foto=el('input',{type:'file',accept:'image/jpeg,image/png,image/webp',hidden:true,onchange:async()=>{
+    const file=foto.files?.[0];if(!file)return;
+    try{await subirFotoPerfilTV(file)}catch(e){alert(e.message)}finally{foto.value=''}
+  }});
+  card.append(foto,el('div',{className:'accountActions'},
+    boton('Cambiar foto',()=>foto.click()),
+    boton('Cambiar perfil',mostrarSelectorPerfilTV),
+    boton('Cerrar sesión',cerrarSesionLumenTV,'secundario')
+  ));
+  return card;
+}
+
 function ajustes(){
   seccion='ajustes';
   for(const b of $('nav').children)b.classList.toggle('on',b.dataset?.s==='ajustes');
   main.replaceChildren();main.scrollTop=0;
+  if(cuentaTV)main.append(fichaCuentaTV());
   const caja=(t,...h)=>main.append(el('div',{className:'ajuste'},el('h2',{textContent:t}),el('div',{className:'barra'},...h)));
   const casilla=(t,k)=>el('label',{},el('input',{type:'checkbox',checked:aj[k],onchange(){cambiar(k,this.checked)}}),' '+t);
   caja('Reproducción',casilla('Pasar solo al siguiente capítulo','auto'));
@@ -688,9 +767,7 @@ function ajustes(){
     borrar('Borrar historial',()=>{vistos=[];guardar('vistos',vistos)}),
     borrar('Borrar búsquedas',()=>guardar('busquedas',[])),
     borrar('Vaciar Mi lista',()=>{favs=[];guardar('favs',favs)}));
-  if(cuentaTV?.role==='admin')caja('Administración',boton('Gestionar cuentas',administrarCuentas));
-  caja('Cuenta',cuentaTV?.username||'',el('span',{textContent:perfilTV?' · Perfil: '+perfilTV.name:''}),boton('Cambiar perfil',mostrarSelectorPerfilTV),boton('Cerrar sesión',cerrarSesionLumenTV));
-  caja('Acerca de','Lumen TV v1.3');
+    caja('Acerca de','Lumen TV v1.3');
 }
 
 let espera;
@@ -857,6 +934,10 @@ const ICONOS={
 for(const [s,t] of [['buscar','Buscar'],['inicio','Inicio'],['tv','TV en vivo'],['peli','Películas'],['serie','Series'],['favs','Mi lista'],['ajustes','Ajustes']]){
   const b=boton(t,()=>s==='ajustes'?ajustes():ir(s));b.dataset.s=s;b.insertAdjacentHTML('afterbegin',`<svg viewBox="0 0 24 24" aria-hidden="true">${ICONOS[s]}</svg>`);$('nav').append(b);
 }
+let botonAdminMenuTV=boton('Administrar',administrarCuentas,'adminNav');
+botonAdminMenuTV.dataset.s='admin';botonAdminMenuTV.hidden=true;
+botonAdminMenuTV.insertAdjacentHTML('afterbegin','<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18"/></svg>');
+$('nav').append(botonAdminMenuTV);
 addEventListener('keydown',e=>{
   const f=document.activeElement, abierto_=()=>$('player').style.display==='flex';
   const atras=['Escape','BrowserBack','XF86Back','GoBack','Back'].includes(e.key)||[10009,461].includes(e.keyCode)||(e.key==='Backspace'&&!/^(INPUT|SELECT|TEXTAREA)$/.test(f?.tagName));
