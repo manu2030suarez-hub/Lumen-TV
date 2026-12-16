@@ -168,6 +168,20 @@ button:disabled{opacity:.45;cursor:default}
 .adminItem strong{min-width:130px}
 .adminItem input{max-width:230px}
 @media(max-width:760px){#adminAccounts{padding:14px}.authCard{padding:24px}}
+
+#profileGate{position:fixed;inset:0;z-index:1000001;display:flex;align-items:center;justify-content:center;padding:22px;background:radial-gradient(circle at 50% 25%,#173451,#050b13 72%);color:#fff}
+#profileGate[hidden]{display:none}
+.profilePanel{width:min(560px,100%);background:#101c2af5;border:1px solid #ffffff22;border-radius:20px;padding:28px;box-shadow:0 24px 80px #000a}
+.profilePanel h1{text-align:center;font-size:clamp(1.5rem,4vw,2.2rem);margin:0 0 8px}
+.profilePanel>p{text-align:center;color:#aebccb;margin:0 0 22px}
+.profileList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.profileChoice{min-height:116px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#1a2b3d;border:1px solid #ffffff20;border-radius:14px;font-weight:700;font-size:1.05rem}
+.profileAvatar{width:54px;height:54px;border-radius:50%;display:grid;place-items:center;background:#22b8f0;color:#04121f;font-size:1.45rem;font-weight:900}
+.profileAdd{display:flex;gap:10px;margin-top:20px}
+.profileAdd input{flex:1;min-width:0;background:#08111c;border:1px solid #ffffff30}
+.profileAdd button{background:var(--ac);color:#04121f;font-weight:800}
+.profileMessage{min-height:24px;margin-top:12px;color:#ffcf85;text-align:center}
+@media(max-width:480px){.profilePanel{padding:20px}.profileAdd{flex-direction:column}.profileAdd button{min-height:48px}}
 </style></head><body>
 <div id="authGate" role="dialog" aria-modal="true" aria-label="Inicio de sesión">
   <form class="authCard" id="authForm">
@@ -233,14 +247,115 @@ function mostrarPuertaTV(mensaje){
   setTimeout(()=>$('authUser').focus(),50);
 }
 function bloquearSesionTV(mensaje){
+  clearInterval(relojDispositivoTV);relojDispositivoTV=null;perfilTV=null;
   clearInterval(relojValidacionTV);relojValidacionTV=null;
   if($('player').style.display==='flex')cerrar();
   sesionTV=null;cuentaTV=null;guardarSesionTV();
   mostrarPuertaTV(mensaje||'Tu cuenta no está activa o su período de acceso terminó.');
 }
+
+const LUMENTV_DEVICE_STORE='lumentv_device_id';
+let perfilTV=null, idSesionDispositivoTV=null, relojDispositivoTV=null;
+function obtenerIdDispositivoTV(){
+  if(idSesionDispositivoTV)return idSesionDispositivoTV;
+  try{idSesionDispositivoTV=localStorage.getItem(LUMENTV_DEVICE_STORE)}catch{}
+  if(!idSesionDispositivoTV){
+    let b=new Uint8Array(16);
+    try{crypto.getRandomValues(b)}catch{for(let i=0;i<16;i++)b[i]=Math.floor(Math.random()*256)}
+    b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;
+    const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');
+    idSesionDispositivoTV=h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);
+    try{localStorage.setItem(LUMENTV_DEVICE_STORE,idSesionDispositivoTV)}catch{}
+  }
+  return idSesionDispositivoTV;
+}
+function nombreDispositivoTV(){
+  const ua=navigator.userAgent||'';
+  if(/Android/i.test(ua))return 'Android / TV';
+  if(/SmartTV|SMART-TV|Tizen|WebOS|HbbTV/i.test(ua))return 'Smart TV';
+  if(/Windows/i.test(ua))return 'Windows';
+  if(/iPhone|iPad/i.test(ua))return 'iPhone / iPad';
+  return navigator.platform||'Dispositivo';
+}
+async function rpcLumenTV(nombre,params={}){
+  if(!await asegurarSesionTV())throw new Error('La sesión venció. Iniciá sesión nuevamente.');
+  const r=await fetch(LUMENTV_SUPABASE_URL+'/rest/v1/rpc/'+nombre,{method:'POST',headers:cabecerasTV(sesionTV.access_token),body:JSON.stringify(params)});
+  const d=await r.json().catch(()=>null);
+  if(!r.ok)throw new Error(d?.message||d?.hint||'No se pudo completar la operación.');
+  return d;
+}
+async function mostrarSelectorPerfilTV(mensaje=''){
+  $('authGate').style.display='none';
+  let gate=$('profileGate');
+  if(!gate){gate=el('div',{id:'profileGate'});document.body.append(gate)}
+  gate.hidden=false;gate.replaceChildren();
+  const panel=el('section',{className:'profilePanel'});
+  const lista=el('div',{className:'profileList'});
+  const estado=el('div',{className:'profileMessage',textContent:mensaje});
+  panel.append(el('h1',{textContent:'¿Quién está viendo?' }),el('p',{textContent:'Elegí un perfil o creá uno nuevo.'}),lista);
+  const entrada=el('input',{type:'text',placeholder:'Nombre del perfil',maxLength:24,autocomplete:'off'});
+  const crear=boton('CREAR PERFIL',async()=>{
+    const nombre=entrada.value.trim();
+    if(!nombre){estado.textContent='Escribí un nombre para el perfil.';entrada.focus();return}
+    crear.disabled=true;estado.textContent='Creando perfil…';
+    try{await rpcLumenTV('lumentv_create_profile',{p_name:nombre});await mostrarSelectorPerfilTV('Perfil creado. Ahora elegilo para continuar.')}
+    catch(e){estado.textContent=e.message;crear.disabled=false}
+  });
+  const agregar=el('div',{className:'profileAdd'},entrada,crear);
+  panel.append(agregar,estado,boton('CERRAR SESIÓN',cerrarSesionLumenTV,'secundario'));
+  gate.append(panel);
+  try{
+    const perfiles=await rpcLumenTV('lumentv_list_profiles',{});
+    lista.replaceChildren();
+    for(const p of perfiles){
+      const inicial=(p.name||'?').trim().charAt(0).toUpperCase();
+      const b=boton('',()=>activarPerfilTV(p),'profileChoice');
+      b.append(el('span',{className:'profileAvatar',textContent:inicial}),el('span',{textContent:p.name}));
+      lista.append(b);
+    }
+    if(perfiles.length>=2){agregar.hidden=true;estado.textContent=mensaje||'Ya tenés los 2 perfiles permitidos en esta cuenta.'}
+    else{agregar.hidden=false;entrada.value=perfiles.length?'Perfil 2':'Perfil 1';}
+    if(!perfiles.length)estado.textContent=mensaje||'Creá tu primer perfil para empezar a mirar.'; 
+  }catch(e){estado.textContent=e.message;agregar.hidden=true}
+}
+async function activarPerfilTV(perfil){
+  const gate=$('profileGate'), botones=gate?.querySelectorAll('button')||[];
+  botones.forEach(b=>b.disabled=true);
+  const estado=gate?.querySelector('.profileMessage');if(estado)estado.textContent='Conectando este televisor…';
+  try{
+    const id=obtenerIdDispositivoTV();
+    const resultado=await rpcLumenTV('lumentv_claim_device',{p_session_id:id,p_profile_id:perfil.id,p_device_name:nombreDispositivoTV()});
+    perfilTV=perfil;
+    gate.hidden=true;
+    programarHeartbeatDispositivoTV();
+    programarValidacionTV();
+    if(resultado?.kicked_session_id)console.info('Lumen TV liberó la sesión del dispositivo más antiguo para respetar el límite de dos.');
+    cargar();
+  }catch(e){
+    if(estado)estado.textContent=e.message;
+    botones.forEach(b=>b.disabled=false);
+  }
+}
+async function validarHeartbeatDispositivoTV(){
+  if(!sesionTV||!perfilTV)return;
+  try{
+    const activo=await rpcLumenTV('lumentv_heartbeat_device',{p_session_id:obtenerIdDispositivoTV()});
+    if(!activo){
+      clearInterval(relojDispositivoTV);relojDispositivoTV=null;perfilTV=null;
+      bloquearSesionTV('Esta cuenta se abrió en otro televisor y esta pantalla fue desconectada. Iniciá sesión nuevamente si querés volver a usarla.');
+    }
+  }catch(e){
+    console.warn('No se pudo validar el televisor:',e);
+  }
+}
+function programarHeartbeatDispositivoTV(){
+  clearInterval(relojDispositivoTV);
+  relojDispositivoTV=setInterval(validarHeartbeatDispositivoTV,25000);
+}
+
 async function iniciarAutenticacion(){
   const guardada=leer(LUMENTV_AUTH_STORE,null);
-  if(guardada){sesionTV=guardada;try{if(await comprobarAccesoTV()){ $('authGate').style.display='none';programarValidacionTV();cargar();return }}catch(e){mostrarPuertaTV('No se pudo verificar la cuenta. Revisá tu conexión e intentá nuevamente.');return}}
+  if(guardada){sesionTV=guardada;try{if(await comprobarAccesoTV()){await mostrarSelectorPerfilTV();return}}catch(e){mostrarPuertaTV('No se pudo verificar la cuenta. Revisá tu conexión e intentá nuevamente.');return}}
   sesionTV=null;guardarSesionTV();mostrarPuertaTV('');
 }
 function programarValidacionTV(){
@@ -262,12 +377,15 @@ $('authForm').addEventListener('submit',async e=>{
     if(!r.ok||!d.access_token)throw new Error('Usuario o contraseña incorrectos.');
     sesionTV={...d,expires_at:Date.now()+(Number(d.expires_in)||3600)*1000};guardarSesionTV();
     if(!await comprobarAccesoTV()){await fetch(LUMENTV_SUPABASE_URL+'/auth/v1/logout',{method:'POST',headers:cabecerasTV(sesionTV.access_token)}).catch(()=>{});sesionTV=null;guardarSesionTV();throw new Error('La cuenta está vencida, suspendida o todavía no fue habilitada.');}
-    $('authPass').value='';$('authGate').style.display='none';programarValidacionTV();cargar();
+    $('authPass').value='';await mostrarSelectorPerfilTV();
   }catch(err){$('authError').textContent=err.message||'No se pudo iniciar sesión.'}
   finally{autenticandoTV=false;$('authSubmit').disabled=false;$('authSubmit').textContent='ENTRAR'}
 });
 async function cerrarSesionLumenTV(){
   const token=sesionTV?.access_token;
+  clearInterval(relojDispositivoTV);relojDispositivoTV=null;
+  if(token&&perfilTV){try{await fetch(LUMENTV_SUPABASE_URL+'/rest/v1/rpc/lumentv_release_device',{method:'POST',headers:cabecerasTV(token),body:JSON.stringify({p_session_id:obtenerIdDispositivoTV()})})}catch{}}
+  perfilTV=null;
   clearInterval(relojValidacionTV);relojValidacionTV=null;
   sesionTV=null;cuentaTV=null;guardarSesionTV();
   if(token)fetch(LUMENTV_SUPABASE_URL+'/auth/v1/logout',{method:'POST',headers:cabecerasTV(token)}).catch(()=>{});
@@ -279,7 +397,7 @@ async function llamadaAdminTV(datos){
   const r=await fetch(LUMENTV_SUPABASE_URL+'/functions/v1/lumentv-admin',{method:'POST',headers:cabecerasTV(sesionTV.access_token),body:JSON.stringify(datos)});
   const d=await r.json();if(!r.ok)throw new Error(d.error||'No se pudo completar la operación.');return d;
 }
-document.addEventListener('visibilitychange',async()=>{if(!document.hidden&&sesionTV){try{if(!await comprobarAccesoTV())bloquearSesionTV('Tu cuenta está vencida o fue suspendida.')}catch(e){bloquearSesionTV('No se pudo validar el acceso. Conectate e iniciá sesión nuevamente.')}}});
+document.addEventListener('visibilitychange',async()=>{if(!document.hidden&&sesionTV){try{if(!await comprobarAccesoTV())bloquearSesionTV('Tu cuenta está vencida o fue suspendida.');else if(perfilTV)await validarHeartbeatDispositivoTV()}catch(e){bloquearSesionTV('No se pudo validar el acceso. Conectate e iniciá sesión nuevamente.')}}});
 
 
 const APP_VERSION_CODE=3;
@@ -569,7 +687,7 @@ function ajustes(){
     borrar('Borrar búsquedas',()=>guardar('busquedas',[])),
     borrar('Vaciar Mi lista',()=>{favs=[];guardar('favs',favs)}));
   if(cuentaTV?.role==='admin')caja('Administración',boton('Gestionar cuentas',administrarCuentas));
-  caja('Cuenta',cuentaTV?.username||'',boton('Cerrar sesión',cerrarSesionLumenTV));
+  caja('Cuenta',cuentaTV?.username||'',el('span',{textContent:perfilTV?' · Perfil: '+perfilTV.name:''}),boton('Cambiar perfil',mostrarSelectorPerfilTV),boton('Cerrar sesión',cerrarSesionLumenTV));
   caja('Acerca de','Lumen TV v1.2');
 }
 
