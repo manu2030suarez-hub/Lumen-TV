@@ -260,7 +260,7 @@ async function comprobarAccesoTV(){
   const r=await fetch(LUMENTV_SUPABASE_URL+'/rest/v1/rpc/lumentv_my_access',{method:'POST',headers:cabecerasTV(sesionTV.access_token),body:'{}'});
   if(!r.ok)throw new Error('No se pudo verificar tu cuenta.');
   const rows=await r.json(), a=Array.isArray(rows)?rows[0]:null;
-  if(!a||!a.access_allowed){cuentaTV=null;return false}
+  if(!a||!a.access_allowed){cuentaTV=null;actualizarMenuAdminTV();return false}
   cuentaTV=a;actualizarMenuAdminTV();return true;
 }
 function mostrarPuertaTV(mensaje){
@@ -422,7 +422,7 @@ async function llamadaAdminTV(datos){
 document.addEventListener('visibilitychange',async()=>{if(!document.hidden&&sesionTV){try{if(!await comprobarAccesoTV())bloquearSesionTV('Tu cuenta está vencida o fue suspendida.');else if(perfilTV)await validarHeartbeatDispositivoTV()}catch(e){bloquearSesionTV('No se pudo validar el acceso. Conectate e iniciá sesión nuevamente.')}}});
 
 
-const APP_VERSION_CODE=4;
+const APP_VERSION_CODE=5;
 const VERSION_URL='https://raw.githubusercontent.com/manu2030suarez-hub/Lumen-TV/main/version.json';
 let actualizacionBloqueada=false;
 async function verificarActualizacion(){
@@ -766,7 +766,7 @@ function ajustes(){
     borrar('Borrar historial',()=>{vistos=[];guardar('vistos',vistos)}),
     borrar('Borrar búsquedas',()=>guardar('busquedas',[])),
     borrar('Vaciar Mi lista',()=>{favs=[];guardar('favs',favs)}));
-    caja('Acerca de','Lumen TV v1.3');
+    caja('Acerca de','Lumen TV v1.4');
 }
 
 let espera;
