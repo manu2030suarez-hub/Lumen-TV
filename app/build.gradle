@@ -12,6 +12,7 @@ android {
         targetSdk 34
         versionCode 4
         versionName "1.3"
+        // Build final APK including the latest profile/device-session logic.
     }
 
     buildTypes {
