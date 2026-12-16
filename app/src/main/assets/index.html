@@ -710,7 +710,7 @@ async function subirFotoPerfilTV(file){
 }
 function fichaCuentaTV(){
   const status=cuentaTV?.status==='suspended'?'suspended':(cuentaTV?.expires_at&&new Date(cuentaTV.expires_at)<=new Date()?'expired':'active');
-  const statusText=status==='suspended'?'Suspendida':status==='expired'?'Vencida':'Activa';
+  const statusText=status==='suspended'?'Suspendida':status==='expired'?'Inactiva (vencida)':'Activa';
   const card=el('section',{className:'accountHero'});
   card.append(avatarPerfilTV(perfilTV));
   const details=el('div',{className:'accountDetails'});
@@ -718,7 +718,7 @@ function fichaCuentaTV(){
   details.append(el('span',{className:'accountState '+status,textContent:statusText}));
   details.append(el('div',{className:'accountMeta'},
     el('span',{textContent:'Creada: '+fechaCuentaTV(cuentaTV?.created_at)}),
-    el('span',{textContent:'Expira: '+fechaCuentaTV(cuentaTV?.expires_at)}),
+    el('span',{textContent:'Expira: '+(cuentaTV?.expires_at?fechaCuentaTV(cuentaTV.expires_at):'Sin vencimiento')}),
     el('span',{textContent:'Perfil: '+(perfilTV?.name||'Sin seleccionar')})
   ));
   card.append(details);
