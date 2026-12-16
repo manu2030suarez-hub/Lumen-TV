@@ -16,6 +16,17 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.ValueCallback;
 import android.widget.Toast;
+import android.app.AlertDialog;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import org.json.JSONObject;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
 
@@ -23,6 +34,9 @@ public class MainActivity extends Activity {
     private long ultimoAtras = 0;
     private ValueCallback<Uri[]> cargaArchivoCallback;
     private static final int FILE_CHOOSER_REQUEST = 7412;
+    private static final String VERSION_URL = "https://raw.githubusercontent.com/manu2030suarez-hub/Lumen-TV/main/version.json";
+    private final ExecutorService comprobadorVersion = Executors.newSingleThreadExecutor();
+    private boolean avisoActualizacionMostrado = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -93,6 +107,73 @@ public class MainActivity extends Activity {
         web.setFocusableInTouchMode(true);
         web.requestFocus();
         web.loadUrl("file:///android_asset/index.html");
+        comprobarActualizacion();
+    }
+
+
+    /**
+     * Consulta version.json en GitHub. La comprobación se hace fuera del hilo
+     * principal y solo avisa cuando la versión publicada es superior a la instalada.
+     */
+    private void comprobarActualizacion() {
+        comprobadorVersion.execute(() -> {
+            HttpURLConnection conexion = null;
+            try {
+                URL url = new URL(VERSION_URL + "?t=" + System.currentTimeMillis());
+                conexion = (HttpURLConnection) url.openConnection();
+                conexion.setRequestMethod("GET");
+                conexion.setConnectTimeout(7000);
+                conexion.setReadTimeout(7000);
+                conexion.setRequestProperty("Cache-Control", "no-cache");
+                conexion.setRequestProperty("Accept", "application/json");
+                if (conexion.getResponseCode() != HttpURLConnection.HTTP_OK) return;
+                StringBuilder json = new StringBuilder();
+                try (BufferedReader lector = new BufferedReader(
+                        new InputStreamReader(conexion.getInputStream(), "UTF-8"))) {
+                    String linea;
+                    while ((linea = lector.readLine()) != null) json.append(linea);
+                }
+                JSONObject datos = new JSONObject(json.toString());
+                int versionRemota = datos.optInt("versionCode", 0);
+                String nombreRemoto = datos.optString("versionName", "");
+                String enlace = datos.optString("downloadUrl", "");
+                long versionInstalada;
+                if (Build.VERSION.SDK_INT >= 28) {
+                    PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+                    versionInstalada = info.getLongVersionCode();
+                } else {
+                    PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+                    versionInstalada = info.versionCode;
+                }
+                if (versionRemota > versionInstalada && !enlace.isEmpty()) {
+                    runOnUiThread(() -> mostrarAvisoActualizacion(nombreRemoto, enlace));
+                }
+            } catch (Exception ignored) {
+                // Sin conexión o sin versión publicada: la aplicación sigue funcionando.
+            } finally {
+                if (conexion != null) conexion.disconnect();
+            }
+        });
+    }
+
+    private void mostrarAvisoActualizacion(String version, String enlace) {
+        if (isFinishing() || avisoActualizacionMostrado) return;
+        avisoActualizacionMostrado = true;
+        new AlertDialog.Builder(this)
+                .setTitle("Nueva versión de Lumen TV")
+                .setMessage("Ya está disponible Lumen TV " + version
+                        + ". Actualizá la aplicación para disfrutar de las últimas mejoras.")
+                .setPositiveButton("Descargar actualización", (dialog, which) -> {
+                    try {
+                        Intent abrir = new Intent(Intent.ACTION_VIEW, Uri.parse(enlace));
+                        startActivity(abrir);
+                    } catch (Exception e) {
+                        Toast.makeText(this, "No se pudo abrir el enlace de actualización", Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNegativeButton("Más tarde", (dialog, which) -> dialog.dismiss())
+                .setCancelable(true)
+                .show();
     }
 
     @Override
@@ -179,6 +260,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (cargaArchivoCallback != null) { cargaArchivoCallback.onReceiveValue(null); cargaArchivoCallback = null; }
+        comprobadorVersion.shutdownNow();
         if (web != null) {
             web.destroy();
         }
