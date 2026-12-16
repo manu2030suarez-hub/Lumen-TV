@@ -2,6 +2,9 @@ package uy.lumentv.app;
 
 import android.app.Activity;
 import android.graphics.Color;
+import android.content.Intent;
+import android.net.Uri;
+import android.webkit.WebResourceRequest;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.View;
@@ -42,7 +45,12 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                return !url.startsWith("file:///android_asset/");
+                return abrirEnlaceExterno(url);
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return abrirEnlaceExterno(request.getUrl().toString());
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -56,6 +64,16 @@ public class MainActivity extends Activity {
         web.setFocusableInTouchMode(true);
         web.requestFocus();
         web.loadUrl("file:///android_asset/index.html");
+    }
+
+    private boolean abrirEnlaceExterno(String url) {
+        if (url.startsWith("file:///android_asset/")) return false;
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception e) {
+            Toast.makeText(this, "No se pudo abrir el enlace de actualización", Toast.LENGTH_LONG).show();
+        }
+        return true;
     }
 
     @Override
