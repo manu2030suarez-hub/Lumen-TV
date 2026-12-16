@@ -231,7 +231,7 @@ const leer=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{retur
 const guardar=(k,x)=>{try{localStorage.setItem(k,JSON.stringify(x))}catch{}};
 const URL_LISTA=leer('url','https://raw.githubusercontent.com/manu2030suarez-hub/tvuy/main/tv_channels_lunoxtvcarlos_plus2.m3u');
 const D={tv:[],peli:[],serie:[]}, TODO={tv:[],peli:[],serie:[]}, porId=new Map();
-let aj=leer('ajustes',{auto:true,quieto:false,letra:1,ocultas:[],pin:''}), abierto=false, favs=leer('favs',[]), vistos=leer('vistos',[]), seccion='inicio', actual, hls, ts, volverA;
+let aj=leer('ajustes',{auto:true,quieto:false,letra:1,ocultas:[],pin:''}), abierto=false, favs=[], vistos=[], seccion='inicio', actual, hls, ts, volverA;
 
 function el(tag,props={},...hijos){const e=Object.assign(document.createElement(tag),props);e.append(...hijos);return e}
 const boton=(texto,fn,clase='')=>el('button',{textContent:texto,onclick:fn,className:clase});
@@ -279,6 +279,19 @@ function bloquearSesionTV(mensaje){
 // El identificador del dispositivo queda separado por cuenta de Lumen TV.
 const LUMENTV_DEVICE_STORE='lumentv_device_id';
 let perfilTV=null, idSesionDispositivoTV=null, relojDispositivoTV=null;
+function claveDatosPerfilTV(k){return perfilTV?'lumentv_profile_'+perfilTV.id+'_'+k:k}
+function leerDatoPerfilTV(k,defecto){return leer(claveDatosPerfilTV(k),defecto)}
+function guardarDatoPerfilTV(k,valor){guardar(claveDatosPerfilTV(k),valor)}
+function cargarDatosPerfilTV(){
+  const prefijo='lumentv_profile_'+perfilTV.id+'_';
+  if((perfilTV.name||'').trim().toLowerCase()==='perfil 1'){
+    for(const k of ['favs','vistos','busquedas']){
+      try{if(localStorage.getItem(prefijo+k)===null&&localStorage.getItem(k)!==null)localStorage.setItem(prefijo+k,localStorage.getItem(k))}catch{}
+    }
+  }
+  favs=leerDatoPerfilTV('favs',[]);
+  vistos=leerDatoPerfilTV('vistos',[]);
+}
 function obtenerIdDispositivoTV(){
   if(idSesionDispositivoTV)return idSesionDispositivoTV;
   const clave=LUMENTV_DEVICE_STORE+'_'+(cuentaTV?.username||'cuenta');
@@ -349,6 +362,7 @@ async function activarPerfilTV(perfil){
     const id=obtenerIdDispositivoTV();
     const resultado=await rpcLumenTV('lumentv_claim_device',{p_session_id:id,p_profile_id:perfil.id,p_device_name:nombreDispositivoTV()});
     perfilTV=perfil;
+    cargarDatosPerfilTV();
     gate.hidden=true;
     programarHeartbeatDispositivoTV();
     programarValidacionTV();
@@ -522,7 +536,7 @@ function hero(x){
   const h=el('div',{className:'hero'});
   if(x.l){const f=el('div',{className:'fondo'});f.style.backgroundImage=`url("${encodeURI(x.l)}")`;h.append(f,el('img',{src:x.l,alt:'',onerror(){this.remove()}}))}
   const fav=boton(favs.includes(x.id)?'Quitar de mi lista':'Agregar a mi lista',()=>{
-    favs=favs.includes(x.id)?favs.filter(i=>i!==x.id):[x.id,...favs];guardar('favs',favs);
+    favs=favs.includes(x.id)?favs.filter(i=>i!==x.id):[x.id,...favs];guardarDatoPerfilTV('favs',favs);
     fav.textContent=favs.includes(x.id)?'Quitar de mi lista':'Agregar a mi lista';
   });
   h.append(el('div',{className:'txt'},el('h1',{textContent:x.n}),el('p',{textContent:x.g}),boton('▶ Ver ahora',()=>ver(x.eps?x.eps[0]:x),'play'),fav));
@@ -589,10 +603,10 @@ function buscador(){
   function usar(t){i.value=t;buscar()}
   function recordar(){
     const t=i.value.trim();
-    if(t.length>1){guardar('busquedas',[t,...leer('busquedas',[]).filter(x=>x!==t)].slice(0,8));recientes()}
+    if(t.length>1){guardarDatoPerfilTV('busquedas',[t,...leerDatoPerfilTV('busquedas',[]).filter(x=>x!==t)].slice(0,8));recientes()}
   }
   function recientes(){
-    const l=leer('busquedas',[]);
+    const l=leerDatoPerfilTV('busquedas',[]);
     rec.replaceChildren(el('h2',{textContent:'Búsquedas recientes'}),...(l.length?l.map(t=>boton(t,()=>usar(t))):['Todavía no hay búsquedas.']));
   }
   const teclas=el('div',{className:'teclas'},...[...'ABCDEFGHIJKLMNÑOPQRSTUVWXYZ1234567890'].map(k=>boton(k,()=>usar(i.value+k))),
@@ -758,15 +772,13 @@ function ajustes(){
     caja('Categorías visibles (desmarcá para ocultar)',...grupos.map(g=>el('label',{},el('input',{type:'checkbox',checked:!aj.ocultas.includes(g),onchange(){
       cambiar('ocultas',this.checked?aj.ocultas.filter(x=>x!==g):[...aj.ocultas,g]);
     }}),' '+g)));
-    const url=el('input',{value:URL_LISTA,size:50});
-    caja('Dirección de la lista',url,boton('Guardar y recargar',()=>{guardar('url',url.value.trim());location.reload()}));
   }
   caja('Lista','Última actualización: '+leer('actualizado','nunca'),boton('Recargar ahora',()=>{main.replaceChildren('Cargando la lista…');cargar()}));
   const borrar=(t,fn)=>{const b=boton(t,()=>{fn();b.textContent='Borrado'});return b};
   caja('Datos guardados',
-    borrar('Borrar historial',()=>{vistos=[];guardar('vistos',vistos)}),
-    borrar('Borrar búsquedas',()=>guardar('busquedas',[])),
-    borrar('Vaciar Mi lista',()=>{favs=[];guardar('favs',favs)}));
+    borrar('Borrar historial',()=>{vistos=[];guardarDatoPerfilTV('vistos',vistos)}),
+    borrar('Borrar búsquedas',()=>guardarDatoPerfilTV('busquedas',[])),
+    borrar('Vaciar Mi lista',()=>{favs=[];guardarDatoPerfilTV('favs',favs)}));
     caja('Acerca de','Lumen TV v1.4');
 }
 
@@ -789,7 +801,7 @@ function ver(c){
   $('player').style.display='flex';$('mas').hidden=$('menos').hidden=c.t!=='tv';$('titulo').textContent=c.n;$('estado').textContent='';v.controls=c.t!=='tv';mostrarInfo(c);mostrarBarra();
   aviso('Cargando '+COSA[c.t]+'…',c.n);
   espera=setTimeout(fallo,20000);
-  vistos=[{id:c.id,p:vistos.find(x=>x.id===c.id)?.p||0},...vistos.filter(x=>x.id!==c.id)].slice(0,20);guardar('vistos',vistos);
+  vistos=[{id:c.id,p:vistos.find(x=>x.id===c.id)?.p||0},...vistos.filter(x=>x.id!==c.id)].slice(0,20);guardarDatoPerfilTV('vistos',vistos);
   const ruta=c.u.split('?')[0].toLowerCase();
   if(ruta.endsWith('.m3u8')&&window.Hls&&Hls.isSupported()){
     hls=new Hls();hls.loadSource(c.u);hls.attachMedia(v);hls.on(Hls.Events.ERROR,(e,d)=>{if(d.fatal)fallo()});
@@ -919,7 +931,7 @@ v.onerror=()=>{if(v.getAttribute('src'))fallo()};
 v.onplaying=listo;
 v.onloadedmetadata=()=>{const p=vistos[0]?.p;if(p&&p<.95&&isFinite(v.duration))v.currentTime=p*v.duration};
 v.onpause=v.ontimeupdate=()=>{
-  if(actual?.t!=='tv'&&isFinite(v.duration)&&v.currentTime>5){vistos[0].p=v.currentTime/v.duration;guardar('vistos',vistos)}
+  if(actual?.t!=='tv'&&isFinite(v.duration)&&v.currentTime>5){vistos[0].p=v.currentTime/v.duration;guardarDatoPerfilTV('vistos',vistos)}
 };
 
 const ICONOS={
