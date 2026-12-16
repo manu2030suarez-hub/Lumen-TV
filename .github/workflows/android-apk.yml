@@ -1,4 +1,5 @@
 name: Build Lumen TV APK
+# Rebuild after the Lumen TV 1.3 profile and device-session updates.
 
 on:
   workflow_dispatch:
