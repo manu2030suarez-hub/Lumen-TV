@@ -400,7 +400,7 @@ async function llamadaAdminTV(datos){
 document.addEventListener('visibilitychange',async()=>{if(!document.hidden&&sesionTV){try{if(!await comprobarAccesoTV())bloquearSesionTV('Tu cuenta está vencida o fue suspendida.');else if(perfilTV)await validarHeartbeatDispositivoTV()}catch(e){bloquearSesionTV('No se pudo validar el acceso. Conectate e iniciá sesión nuevamente.')}}});
 
 
-const APP_VERSION_CODE=3;
+const APP_VERSION_CODE=4;
 const VERSION_URL='https://raw.githubusercontent.com/manu2030suarez-hub/Lumen-TV/main/version.json';
 let actualizacionBloqueada=false;
 async function verificarActualizacion(){
@@ -688,7 +688,7 @@ function ajustes(){
     borrar('Vaciar Mi lista',()=>{favs=[];guardar('favs',favs)}));
   if(cuentaTV?.role==='admin')caja('Administración',boton('Gestionar cuentas',administrarCuentas));
   caja('Cuenta',cuentaTV?.username||'',el('span',{textContent:perfilTV?' · Perfil: '+perfilTV.name:''}),boton('Cambiar perfil',mostrarSelectorPerfilTV),boton('Cerrar sesión',cerrarSesionLumenTV));
-  caja('Acerca de','Lumen TV v1.2');
+  caja('Acerca de','Lumen TV v1.3');
 }
 
 let espera;
