@@ -145,6 +145,14 @@ button:disabled{opacity:.45;cursor:default}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 
+#bloqueoActualizacion{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(circle,#173451,#050b13 75%);color:#fff;text-align:center}
+.actualizaCaja{width:min(560px,100%);display:flex;flex-direction:column;align-items:center;gap:16px}
+.actualizaLogo{font-size:clamp(2rem,6vw,4rem);font-weight:900;letter-spacing:.12em;color:var(--ac);text-shadow:0 0 28px #22b8f088}
+.actualizaCaja h1{font-size:clamp(1.5rem,4vw,2.5rem);margin:0}
+.actualizaCaja p{font-size:1.1rem;line-height:1.6;color:#c5d4e3;margin:0 0 10px}
+.actualizaCaja button{min-width:230px;padding:16px 24px;background:var(--ac);color:#04121f;font-weight:800}
+.actualizaCaja button.secundario{background:#24364a;color:#fff}
+.actualizaCaja small{color:#91a5ba}
 </style></head><body>
 <div id="splash" role="status"><img src="https://manu2030suarez-hub.github.io/tvuy/lumen-tv-logo-transparent.png" alt="Lumen TV" onerror="this.replaceWith('Lumen TV')"><div class="pista"><div></div></div><span id="frase">Encendiendo la pantalla…</span></div>
 <div id="digitos" hidden><strong id="digN"></strong><span id="digT"></span></div>
@@ -165,7 +173,34 @@ let aj=leer('ajustes',{auto:true,quieto:false,letra:1,ocultas:[],pin:''}), abier
 function el(tag,props={},...hijos){const e=Object.assign(document.createElement(tag),props);e.append(...hijos);return e}
 const boton=(texto,fn,clase='')=>el('button',{textContent:texto,onclick:fn,className:clase});
 
+const APP_VERSION_CODE=2;
+const VERSION_URL='https://raw.githubusercontent.com/manu2030suarez-hub/Lumen-TV/main/version.json';
+let actualizacionBloqueada=false;
+async function verificarActualizacion(){
+  try{
+    const r=await fetch(VERSION_URL+'?t='+Date.now(),{cache:'no-store'});
+    if(!r.ok)throw new Error('No se pudo consultar la versión');
+    const remota=await r.json();
+    if(Number(remota.versionCode)>APP_VERSION_CODE){
+      actualizacionBloqueada=true;
+      const capa=el('div',{id:'bloqueoActualizacion'});
+      capa.append(el('div',{className:'actualizaCaja'},
+        el('div',{className:'actualizaLogo',textContent:'LUMEN TV'}),
+        el('h1',{textContent:'Actualización obligatoria'}),
+        el('p',{textContent:'Hay una nueva versión disponible ('+(remota.versionName||'nueva')+'). Para seguir usando Lumen TV, primero tenés que actualizarla.'}),
+        boton('ACTUALIZAR AHORA',()=>{if(remota.downloadUrl)window.open(remota.downloadUrl,'_blank');}),
+        boton('Volver a comprobar',()=>location.reload(),'secundario'),
+        el('small',{textContent:'La app permanecerá bloqueada hasta instalar la actualización.'})
+      ));
+      document.body.append(capa);
+      return false;
+    }
+  }catch(err){console.warn('No se pudo verificar la actualización:',err)}
+  return true;
+}
+
 async function cargar(){
+  if(!(await verificarActualizacion()))return;
   const frases=['Encendiendo la pantalla…','Buscando tus canales…','Acomodando las carátulas…','Preparando las temporadas…','Ya casi está…'];
   let n=0;
   $('splash').classList.remove('fin');$('frase').textContent=frases[0];
@@ -472,6 +507,7 @@ function digito(d){
 }
 
 addEventListener('keydown',e=>{
+  if(actualizacionBloqueada){e.preventDefault();e.stopImmediatePropagation();return;}
   if(e.ctrlKey||e.altKey||e.metaKey||e.shiftKey)return;
   const f=document.activeElement, k=e.key, c=e.keyCode, pl=$('player').style.display==='flex';
   const campo=/^(INPUT|SELECT|TEXTAREA)$/.test(f?.tagName), tv=pl&&actual?.t==='tv';
@@ -535,13 +571,20 @@ addEventListener('keydown',e=>{
   const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
   if(!d||f===v||f.tagName==='SELECT'&&d[1]||f.tagName==='INPUT'&&d[0])return;
   const a=f.getBoundingClientRect();let mejor,min=Infinity;
-  for(const x of (abierto_()?$('player'):document).querySelectorAll('button,input,select,video')){
+  // En los menús de categorías limitamos el movimiento a las categorías visibles.
+  // Así el mando no salta a tarjetas u otros controles que estén más cerca geométricamente.
+  const enCategorias=!!f.closest('.sub');
+  const candidatos=enCategorias
+    ? [...$('main')?.querySelectorAll('.sub:not([hidden]) button')||[]]
+    : [...(abierto_()?$('player'):document).querySelectorAll('button,input,select,video')];
+  for(const x of candidatos){
     const r=x.getBoundingClientRect(),cs=getComputedStyle(x);if(x===f||!r.width||!r.height||x.disabled||cs.visibility==='hidden'||cs.display==='none'||x.closest('[hidden]'))continue;
     const dx=r.x+r.width/2-a.x-a.width/2, dy=r.y+r.height/2-a.y-a.height/2;
-    const av=dx*d[0]+dy*d[1], costo=av+3*Math.abs(dx*d[1]-dy*d[0]);
-    if(av>5&&costo<min){min=costo;mejor=x}
+    const principal=dx*d[0]+dy*d[1], lateral=Math.abs(dx*d[1]-dy*d[0]);
+    const costo=principal+lateral*4;
+    if(principal>5&&costo<min){min=costo;mejor=x}
   }
-  if(mejor){e.preventDefault();mejor.focus();mejor.scrollIntoView({block:'nearest',inline:'nearest'})}
+  if(mejor){e.preventDefault();e.stopPropagation();mejor.focus();mejor.scrollIntoView({block:'nearest',inline:'nearest'})}
 });
 (()=>{const ks=['0','1','2','3','4','5','6','7','8','9','ChannelUp','ChannelDown','MediaPlay','MediaPause','MediaPlayPause','MediaStop','MediaRewind','MediaFastForward'];
   try{if(typeof tizen!=='undefined'&&tizen.tvinputdevice){if(tizen.tvinputdevice.registerKeyBatch)tizen.tvinputdevice.registerKeyBatch(ks);else if(tizen.tvinputdevice.registerKey)ks.forEach(k=>{try{tizen.tvinputdevice.registerKey(k)}catch{}})}}catch(e){/* API opcional: las teclas estándar siguen funcionando */}})();
